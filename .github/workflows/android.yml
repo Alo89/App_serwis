@@ -28,6 +28,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check JavaScript syntax
+        run: |
+          python3 -c 'from pathlib import Path; print(Path("app/src/main/assets/index.html").read_text().split("<script>")[1].split("</script>")[0])' > /tmp/rozliczenia.js
+          node --check /tmp/rozliczenia.js
       - name: Build signed release or test APK
         id: build
         env:
@@ -84,6 +88,6 @@ jobs:
         run: rm -f "$RUNNER_TEMP/app_serwis.jks" "$RUNNER_TEMP/sign-env"
       - uses: actions/upload-artifact@v4
         with:
-          name: Rozliczenia-0.2.2
+          name: Rozliczenia-0.2.3
           path: dist/*.apk
           if-no-files-found: error
