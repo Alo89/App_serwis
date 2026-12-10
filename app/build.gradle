@@ -1,4 +1,13 @@
 plugins { id 'com.android.application' }
 android { namespace 'pl.ag.rozliczenia'; compileSdk 35
- defaultConfig { applicationId 'pl.ag.rozliczenia'; minSdk 26; targetSdk 34; versionCode 2; versionName '0.2.0' }
+ defaultConfig { applicationId 'pl.ag.rozliczenia'; minSdk 26; targetSdk 34; versionCode 3; versionName '0.2.1' }
+ if (System.getenv('SIGN_STORE') != null) {
+  signingConfigs { release {
+   storeFile file(System.getenv('SIGN_STORE'))
+   storePassword System.getenv('SIGN_STORE_PASSWORD')
+   keyAlias System.getenv('SIGN_ALIAS')
+   keyPassword System.getenv('SIGN_KEY_PASSWORD')
+  } }
+  buildTypes { release { signingConfig signingConfigs.release } }
+ }
 }

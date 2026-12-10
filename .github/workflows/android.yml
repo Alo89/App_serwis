@@ -8,7 +8,7 @@ on:
       - '.github/workflows/android.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -28,9 +28,62 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle assembleDebug --no-daemon
+      - name: Build signed release or test APK
+        id: build
+        env:
+          SIGN_BUNDLE: ${{ secrets.KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGN_BUNDLE" ]]; then
+            echo "::warning::No signing secret; building test APK only"
+            gradle assembleDebug --no-daemon
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            mkdir -p dist
+            cp app/build/outputs/apk/debug/*.apk dist/Rozliczenia-test.apk
+          else
+            umask 077
+            export SIGN_STORE="$RUNNER_TEMP/app_serwis.jks"
+            python3 - <<'PY'
+          import base64,json,os
+          d=json.loads(base64.b64decode(os.environ["SIGN_BUNDLE"],validate=True))
+          with open(os.environ["SIGN_STORE"],"wb") as f:
+              f.write(base64.b64decode(d["KEYSTORE_BASE64"],validate=True))
+          with open(os.environ["GITHUB_ENV"],"a") as f:
+              pass
+          for name in ("KEYSTORE_PASSWORD","KEY_PASSWORD"):
+              print("::add-mask::"+d[name],flush=True)
+          with open(os.path.join(os.environ["RUNNER_TEMP"],"sign-env"),"w") as f:
+              import shlex
+              for key,source in (("SIGN_STORE_PASSWORD","KEYSTORE_PASSWORD"),("SIGN_KEY_PASSWORD","KEY_PASSWORD"),("SIGN_ALIAS","KEY_ALIAS")):
+                  f.write("export "+key+"="+shlex.quote(d[source])+"\n")
+          PY
+            source "$RUNNER_TEMP/sign-env"
+            gradle assembleRelease --no-daemon
+            mkdir -p dist
+            VERSION=$(grep -oE "versionName '[0-9.]+'" app/build.gradle | cut -d"'" -f2)
+            test -n "$VERSION"
+            cp app/build/outputs/apk/release/app-release.apk "dist/Rozliczenia-$VERSION.apk"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            rm -f "$SIGN_STORE" "$RUNNER_TEMP/sign-env"
+          fi
+      - name: Publish APK release
+        if: steps.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" "dist/Rozliczenia-$VERSION.apk" --clobber
+          else
+            gh release create "v$VERSION" "dist/Rozliczenia-$VERSION.apk" --title "Rozliczenia $VERSION" --generate-notes --target "$GITHUB_SHA"
+          fi
+      - name: Clean signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/app_serwis.jks" "$RUNNER_TEMP/sign-env"
       - uses: actions/upload-artifact@v4
         with:
-          name: Rozliczenia-0.2.0
-          path: app/build/outputs/apk/debug/*.apk
+          name: Rozliczenia-0.2.1
+          path: dist/*.apk
           if-no-files-found: error
