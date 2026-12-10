@@ -5,6 +5,7 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle b){super.onCreate(b); photos=new PhotoStore(this,b);forms=new FormExport(this,b); db=openOrCreateDatabase("rozliczenia.db",MODE_PRIVATE,null); for(String t:TABLES)db.execSQL("CREATE TABLE IF NOT EXISTS "+t+" (pos INTEGER PRIMARY KEY, payload TEXT NOT NULL)");db.execSQL("CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)"); web=new WebView(this);setContentView(web);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);web.getSettings().setAllowFileAccessFromFileURLs(false);web.getSettings().setAllowUniversalAccessFromFileURLs(false);web.setWebChromeClient(new WebChromeClient());web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}});web.addJavascriptInterface(new Bridge(),"Native");web.loadUrl("file:///android_asset/index.html");updater=new Updater(this);new Handler(Looper.getMainLooper()).postDelayed(()->updater.check(false),1200); }
  class Bridge {
  @JavascriptInterface public String templateName(){return forms.name();}
+ @JavascriptInterface public String templateCatalog(){return forms.catalog();}
  @JavascriptInterface public void pickTemplate(){runOnUiThread(()->forms.pick());}
  @JavascriptInterface public void exportForms(String payload){runOnUiThread(()->forms.start(payload));}
 
