@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 android { namespace 'pl.ag.rozliczenia'; compileSdk 35
- defaultConfig { applicationId 'pl.ag.rozliczenia'; minSdk 26; targetSdk 34; versionCode 6; versionName '0.2.4' }
+ defaultConfig { applicationId 'pl.ag.rozliczenia'; minSdk 26; targetSdk 34; versionCode 7; versionName '0.2.5' }
  if (System.getenv('SIGN_STORE') != null) {
   signingConfigs { release {
    storeFile file(System.getenv('SIGN_STORE'))
