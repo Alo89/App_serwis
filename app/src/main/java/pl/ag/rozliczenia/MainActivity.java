@@ -14,6 +14,10 @@ public class MainActivity extends Activity {
  @JavascriptInterface public void setAppearance(String value){if(value.length()<1000)getPreferences(MODE_PRIVATE).edit().putString("appearance",value).apply();}
  @JavascriptInterface public String templateCatalog(){return forms.catalog();}
  @JavascriptInterface public void pickTemplate(){runOnUiThread(()->forms.pick());}
+ @JavascriptInterface public void editFormMapping(){runOnUiThread(()->forms.editMapping());}
+ @JavascriptInterface public void saveFormMapping(String raw,boolean newFile){runOnUiThread(()->forms.applyMapping(raw,newFile));}
+ @JavascriptInterface public void cancelFormMapping(){runOnUiThread(()->forms.clearCandidate());}
+ @JavascriptInterface public String formMapping(){return forms.mappingInfo();}
  @JavascriptInterface public void exportForms(String payload){runOnUiThread(()->forms.start(payload));}
 
  @JavascriptInterface public String listPhotos(String task){return photos.list(task);}
