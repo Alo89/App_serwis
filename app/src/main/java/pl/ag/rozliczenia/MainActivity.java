@@ -4,6 +4,8 @@ public class MainActivity extends Activity {
  WebView web; SQLiteDatabase db; String pending; Updater updater; PhotoStore photos; FormExport forms; NetworkBackup backups; static final String[] TABLES={"tasks","rates","assist","periods","invoices","dictionary"};
  @Override public void onCreate(Bundle b){super.onCreate(b); photos=new PhotoStore(this,b);forms=new FormExport(this,b); db=openOrCreateDatabase("rozliczenia.db",MODE_PRIVATE,null); for(String t:TABLES)db.execSQL("CREATE TABLE IF NOT EXISTS "+t+" (pos INTEGER PRIMARY KEY, payload TEXT NOT NULL)");db.execSQL("CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)"); backups=new NetworkBackup(this);web=new WebView(this);setContentView(web);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);web.getSettings().setAllowFileAccessFromFileURLs(false);web.getSettings().setAllowUniversalAccessFromFileURLs(false);web.setWebChromeClient(new WebChromeClient());web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}});web.addJavascriptInterface(new Bridge(),"Native");web.loadUrl("file:///android_asset/index.html");updater=new Updater(this);backups.schedule();new Handler(Looper.getMainLooper()).postDelayed(()->updater.check(false),1200); }
  class Bridge {
+ @JavascriptInterface public boolean extendedMode(){return backups.extended();}
+ @JavascriptInterface public void setExtendedMode(boolean enabled){runOnUiThread(()->backups.setExtended(enabled));}
  @JavascriptInterface public String backupStatus(){return backups.status();}
  @JavascriptInterface public void backupAction(String action){runOnUiThread(()->backups.action(action));}
  @JavascriptInterface public void backupOptions(String options){runOnUiThread(()->backups.options(options));}
@@ -20,15 +22,15 @@ public class MainActivity extends Activity {
  @JavascriptInterface public String formMapping(){return forms.mappingInfo();}
  @JavascriptInterface public void exportForms(String payload){runOnUiThread(()->forms.start(payload));}
 
- @JavascriptInterface public String listPhotos(String task){return photos.list(task);}
- @JavascriptInterface public String photoThumb(String task,String photo){return photos.thumbnail(task,photo);}
- @JavascriptInterface public void addPhoto(String task,boolean camera){runOnUiThread(()->photos.pick(task,camera));}
- @JavascriptInterface public void viewPhoto(String task,String photo){runOnUiThread(()->photos.view(task,photo));}
- @JavascriptInterface public void exportPhoto(String task,String photo){runOnUiThread(()->photos.exportOne(task,photo));}
- @JavascriptInterface public String deletePhoto(String task,String photo){return photos.remove(task,photo);}
- @JavascriptInterface public void photoArchive(boolean write){runOnUiThread(()->photos.archive(write));}
+ @JavascriptInterface public String listPhotos(String task){return backups.extended()?photos.list(task):"[]";}
+ @JavascriptInterface public String photoThumb(String task,String photo){return backups.extended()?photos.thumbnail(task,photo):"";}
+ @JavascriptInterface public void addPhoto(String task,boolean camera){runOnUiThread(()->{if(backups.extended())photos.pick(task,camera);});}
+ @JavascriptInterface public void viewPhoto(String task,String photo){runOnUiThread(()->{if(backups.extended())photos.view(task,photo);});}
+ @JavascriptInterface public void exportPhoto(String task,String photo){runOnUiThread(()->{if(backups.extended())photos.exportOne(task,photo);});}
+ @JavascriptInterface public String deletePhoto(String task,String photo){return backups.extended()?photos.remove(task,photo):"Funkcja wyłączona";}
+ @JavascriptInterface public void photoArchive(boolean write){runOnUiThread(()->{if(backups.extended())photos.archive(write);});}
  @JavascriptInterface public int getPhotoSize(){return photos.size();}
- @JavascriptInterface public void setPhotoSize(int n){photos.setSize(n);}
+ @JavascriptInterface public void setPhotoSize(int n){if(backups.extended())photos.setSize(n);}
 
  @JavascriptInterface public String getTaskLayout(){return getPreferences(MODE_PRIVATE).getString("taskLayout","current");}
  @JavascriptInterface public void setTaskLayout(String value){if(java.util.Arrays.asList("current","1","2","4").contains(value))getPreferences(MODE_PRIVATE).edit().putString("taskLayout",value).apply();}
