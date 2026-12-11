@@ -7,11 +7,10 @@ import org.json.*;
 import org.w3c.dom.*;
 
 final class FormMapping {
- static final String[] KEYS={"lp","date","number","kind","client","city","assist","share","rate","premia","notes"};
- static final String[] LABELS={"LP","Data akcji","Numer akcji","Rodzaj akcji","Klient","Miejscowość","Asysta","Udział procentowy","Stawka","Premia","Uwagi"};
- static final String[] DEFAULTS={"A","B","C","D","E","F","G","J","L","N","O"};
+ static final String[] KEYS={"date","number","kind","client","city","assist","share","rate","notes"};
+ static final String[] LABELS={"Data akcji","Numer akcji","Rodzaj akcji","Klient","Miejscowość","Asysta","Udział procentowy","Stawka","Uwagi"};
+ static final String[] DEFAULTS={"B","C","D","E","F","G","J","L","O"};
  static final String[][] ALIASES={
- {"LP","L P","LICZBA PORZADKOWA"},
  {"DATA","DATA AKCJI","DATA WYKONANIA"},
  {"NUMER","NR","NUMER AKCJI","NR AKCJI","NUMER ZADANIA","NR ZADANIA"},
  {"RODZAJ AKCJI","RODZAJ","RODZAJ ZADANIA","CZYNNOŚĆ"},
@@ -20,7 +19,6 @@ final class FormMapping {
  {"ASYSTA","ASYSTENT","POMOCNIK"},
  {"UDZIAŁ %","UDZIAŁ","UDZIAŁ%","UDZIAŁ PROCENTOWY","PROCENT"},
  {"STAWKA","STAWKA HISTORYCZNA","STAWKA PREMII"},
- {"PREMIA","KWOTA PREMII","PREMIA ZŁ","PREMIA PLN"},
  {"UWAGI","KOMENTARZ","NOTATKI","UWAGI / KOMENTARZ"}};
  final LinkedHashMap<String,String> columns=new LinkedHashMap<>();
  int header=3,first=5,capacity=70;
@@ -33,7 +31,7 @@ final class FormMapping {
  boolean has(String key){return !get(key).isEmpty();}
  String ref(String key,int row){return get(key)+row;}
  JSONObject json()throws Exception{return new JSONObject().put("columns",new JSONObject(columns)).put("headerRow",header).put("firstRow",first).put("capacity",capacity).put("month",month).put("year",year).put("complete",complete);}
- static FormMapping parse(String raw)throws Exception{JSONObject o=new JSONObject(raw);FormMapping m=new FormMapping();JSONObject c=o.getJSONObject("columns");for(String k:KEYS)m.columns.put(k,c.optString(k,"").trim().toUpperCase(Locale.ROOT));m.header=o.getInt("headerRow");m.first=o.getInt("firstRow");m.capacity=o.optInt("capacity",1);m.month=o.optString("month","").trim().toUpperCase(Locale.ROOT);m.year=o.optString("year","").trim().toUpperCase(Locale.ROOT);m.complete=o.optBoolean("complete");m.validate();return m;}
+ static FormMapping parse(String raw)throws Exception{JSONObject o=new JSONObject(raw);FormMapping m=new FormMapping();JSONObject c=o.getJSONObject("columns");for(String k:KEYS)m.columns.put(k,c.optString(k,"").trim().toUpperCase(Locale.ROOT));m.header=o.getInt("headerRow");m.first=o.getInt("firstRow");m.capacity=o.optInt("capacity",1);m.month="F1";m.year="H1";m.complete=o.optBoolean("complete");m.validate();return m;}
  static boolean validColumn(String s){return s.matches("[A-Z]{1,3}")&&FormExport.col(s)<=16384;}
  static boolean validCell(String s){if(!s.matches("[A-Z]{1,3}[1-9][0-9]{0,6}"))return false;return FormExport.col(s)<=16384&&FormExport.rowNumber(s)<=1048576;}
  void validate()throws Exception{if(header<1||header>10000||first<=header||first>10001||capacity<1||capacity>10000||first+capacity-1>1048576)throw new IOException("Nieprawidłowy zakres wierszy");Set<String> seen=new HashSet<>();for(String v:columns.values())if(!v.isEmpty()&&(!validColumn(v)||!seen.add(v)))throw new IOException("Nieprawidłowa lub powtórzona kolumna: "+v);seen.clear();for(String v:new String[]{month,year})if(!v.isEmpty()&&(!validCell(v)||FormExport.rowNumber(v)>=first||!seen.add(v)))throw new IOException("Komórki podsumowania muszą być różne i znajdować się nad danymi: "+v);}
@@ -48,12 +46,12 @@ final class FormMapping {
  static Map<String,String> match(Sheet s,int r){LinkedHashMap<String,String> out=new LinkedHashMap<>();Set<String> taken=new HashSet<>();for(int i=0;i<KEYS.length;i++){ArrayList<String> options=new ArrayList<>();for(Map.Entry<Integer,String> e:s.labels(r).entrySet())if(matches(e.getValue(),i))options.add(letter(e.getKey()));String v=options.size()==1&&!taken.contains(options.get(0))?options.get(0):"";out.put(KEYS[i],v);if(!v.isEmpty())taken.add(v);}return out;}
  static FormMapping detect(Sheet s)throws Exception{FormMapping m=new FormMapping();int best=-1;for(int r:s.rows.keySet()){if(r>200)break;Map<String,String> v=match(s,r);int score=0;for(String col:v.values())if(!col.isEmpty())score++;if(score>best||(score==best&&r==3)){m.header=r;m.columns.clear();m.columns.putAll(v);best=score;}}if(best<=0){m.header=3;for(String k:KEYS)m.columns.put(k,"");}m.first=m.header+1;
  // Legacy templates have a separate units row; formula-bearing first data row is a stronger signal.
- for(int r=m.header+1;r<=m.header+4;r++){boolean hit=false;for(String k:new String[]{"rate","premia"})if(m.has(k)&&s.hasFormula(m.ref(k,r)))hit=true;if(hit){m.first=r;break;}}
+ for(int r=m.header+1;r<=m.header+4;r++){boolean hit=false;for(String k:new String[]{"rate"})if(m.has(k)&&s.hasFormula(m.ref(k,r)))hit=true;if(hit){m.first=r;break;}}
  if(m.first==m.header+1&&m.header==3&&s.present.containsKey(5)&&!s.formulas.getOrDefault(5,Collections.emptySet()).isEmpty())m.first=5;
  // If the previous layout moved, do not assume top summary cells belong to it.
  boolean legacy=m.header==3&&m.first==5;for(int i=0;i<KEYS.length;i++)if(m.has(KEYS[i])&&!DEFAULTS[i].equals(m.get(KEYS[i])))legacy=false;
- m.month=legacy&&s.exists("F1")?"F1":"";m.year=legacy&&s.exists("H1")?"H1":"";
- m.capacity=capacity(s,m);m.complete=best==KEYS.length&&legacy&& !m.month.isEmpty()&&!m.year.isEmpty();m.validate();return m;}
+ m.month="F1";m.year="H1";
+ m.capacity=capacity(s,m);m.complete=best==KEYS.length&&legacy;m.validate();return m;}
  static int capacity(Sheet s,FormMapping m){int n=0;Set<Integer> selected=new HashSet<>();for(String v:m.columns.values())if(!v.isEmpty())selected.add(FormExport.col(v));for(int r=m.first;r<m.first+10000;r++){Set<Integer> p=s.present.get(r);if(p==null)break;if(!selected.isEmpty()&&Collections.disjoint(p,selected))break;n++;}return Math.max(1,n);}
  static JSONObject describe(Sheet s,FormMapping m,String filename)throws Exception{JSONObject o=m.json();JSONArray rows=new JSONArray();int count=0;for(Map.Entry<Integer,Map<Integer,String>> e:s.rows.entrySet()){if(e.getKey()>200||count++>=200)break;JSONObject labels=new JSONObject();for(Map.Entry<Integer,String> c:e.getValue().entrySet())labels.put(letter(c.getKey()),c.getValue());rows.put(new JSONObject().put("row",e.getKey()).put("labels",labels));}return o.put("rows",rows).put("maxCol",Math.min(s.maxCol,16384)).put("filename",filename);}
 }

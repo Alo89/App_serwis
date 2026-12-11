@@ -57,31 +57,25 @@ final class FormExport {
  static void stripChain(Map<String,byte[]> z)throws Exception{z.remove("xl/calcChain.xml");for(String p:new String[]{"xl/_rels/workbook.xml.rels","[Content_Types].xml"}){Document d=Xlsx.doc(z.get(p));NodeList ns=d.getElementsByTagNameNS("*",p.startsWith("xl")?"Relationship":"Override");for(int i=ns.getLength()-1;i>=0;i--){Element e=(Element)ns.item(i);if(e.getAttribute("Type").endsWith("/calcChain")||e.getAttribute("PartName").equals("/xl/calcChain.xml"))e.getParentNode().removeChild(e);}z.put(p,xml(d));}Document d=Xlsx.doc(z.get("xl/workbook.xml"));NodeList ns=Xlsx.nodes(d,"calcPr");if(ns.getLength()>0){Element e=(Element)ns.item(0);e.setAttribute("fullCalcOnLoad","1");e.setAttribute("forceFullCalc","1");e.setAttribute("calcMode","auto");}z.put("xl/workbook.xml",xml(d));}
  static void putText(Document d,FormMapping m,String key,int r,String value)throws Exception{if(m.has(key))text(d,m.ref(key,r),value);}
  static void putNum(Document d,FormMapping m,String key,int r,Double value)throws Exception{if(m.has(key))num(d,m.ref(key,r),value);}
+ static void expandSharedForWrites(Document d,FormMapping m,JSONArray tasks,int from,int to)throws Exception{FormMapping writable=FormMapping.parse(m.json().toString());writable.columns.remove("rate");expandShared(d,writable);if(!m.has("rate"))return;Set<String> groups=new HashSet<>();for(int k=from;k<to;k++){JSONObject t=tasks.getJSONObject(k);if(!t.optBoolean("rateManual",false)||number(t,"rate")==null)continue;Element e=find(d,m.ref("rate",m.first+k-from));if(e==null)continue;NodeList fs=e.getElementsByTagNameNS(NS,"f");if(fs.getLength()>0){Element f=(Element)fs.item(0);if("shared".equals(f.getAttribute("t")))groups.add(f.getAttribute("si"));}}if(!groups.isEmpty()){NodeList fs=d.getElementsByTagNameNS(NS,"f");Map<String,Element> masters=new HashMap<>();for(int i=0;i<fs.getLength();i++){Element f=(Element)fs.item(i);if("shared".equals(f.getAttribute("t"))&&!f.getTextContent().isEmpty())masters.put(f.getAttribute("si"),f);}Map<Element,String> expanded=new LinkedHashMap<>();for(int i=0;i<fs.getLength();i++){Element f=(Element)fs.item(i);if(!"shared".equals(f.getAttribute("t"))||!groups.contains(f.getAttribute("si")))continue;Element master=masters.get(f.getAttribute("si"));if(master==null)throw new IOException("Brak formuły źródłowej");int delta=rowNumber(((Element)f.getParentNode()).getAttribute("r"))-rowNumber(((Element)master.getParentNode()).getAttribute("r"));expanded.put(f,shiftFormula(master.getTextContent(),delta));}for(Map.Entry<Element,String> e:expanded.entrySet()){Element f=e.getKey();f.removeAttribute("t");f.removeAttribute("si");f.removeAttribute("ref");f.setTextContent(e.getValue());}}}
  static void populate(Map<String,byte[]> z,JSONObject period,JSONArray tasks,int from,int to,FormMapping m)throws Exception{
- String path=sheetPath(z);Document d=Xlsx.doc(z.get(path));expandShared(d,m);int cap=Math.max(m.capacity,to-from);
+ String path=sheetPath(z);Document d=Xlsx.doc(z.get(path));expandSharedForWrites(d,m,tasks,from,to);int cap=Math.max(m.capacity,to-from);
  boolean any=false;for(String v:m.columns.values())if(!v.isEmpty())any=true;
  if(any)appendRows(d,m,cap);
  Map<Integer,Integer> dateStyles=new HashMap<>();boolean numericShare=shareIsNumeric(z,d,m);
- if(!m.month.isEmpty()){ensureRow(d,rowNumber(m.month));text(d,m.month,string(period,"monthName"));}
- if(!m.year.isEmpty()){ensureRow(d,rowNumber(m.year));num(d,m.year,(double)period.getInt("year"));}
+ String person=string(period,"formPerson").trim();if(!person.isEmpty()){ensureRow(d,1);text(d,"C1",person);}ensureRow(d,1);text(d,"F1",string(period,"monthName"));
+ num(d,"H1",(double)period.getInt("year"));
  Document wb=Xlsx.doc(z.get("xl/workbook.xml"));NodeList pr=Xlsx.nodes(wb,"workbookPr");boolean date1904=pr.getLength()>0&&Arrays.asList("1","true").contains(((Element)pr.item(0)).getAttribute("date1904"));
  for(int k=0;k<cap;k++){int r=k+m.first;
  if(any)for(String key:new String[]{"date","number","kind","client","city","assist","share","notes"})putText(d,m,key,r,"");
  if(from+k>=to)continue;
- JSONObject t=tasks.getJSONObject(from+k);putNum(d,m,"lp",r,(double)(from+k+1));
+ JSONObject t=tasks.getJSONObject(from+k);
  if(m.has("date")){String ref=m.ref("date",r);Element dateCell=cell(d,ref);if(z.containsKey("xl/styles.xml")){int oldStyle=dateCell.hasAttribute("s")?Integer.parseInt(dateCell.getAttribute("s")):0;dateCell.setAttribute("s",String.valueOf(dateStyle(z,dateStyles,oldStyle)));}String date=string(t,"date");if(!date.isEmpty()){try{LocalDate dt=LocalDate.parse(date);if(z.containsKey("xl/styles.xml"))num(d,ref,(double)java.time.temporal.ChronoUnit.DAYS.between(LocalDate.of(date1904?1904:1899,date1904?1:12,date1904?1:30),dt));else text(d,ref,date);}catch(Exception e){text(d,ref,date);}}}
  for(String key:new String[]{"number","kind","client","city","assist","notes"})putText(d,m,key,r,string(t,key));
- String share=string(t,"share");Double rate=number(t,"rate"),manual=number(t,"manual"),factor=null;
+ String share=string(t,"share");Double rate=number(t,"rate"),factor=null;
  try{if(share.endsWith("%")){double v=Double.parseDouble(share.substring(0,share.length()-1).replace(',','.'))/100;if(Double.isFinite(v))factor=v;}}catch(Exception ignored){}
  if(m.has("share")){if(factor!=null&&numericShare)putNum(d,m,"share",r,factor);else putText(d,m,"share",r,share);}
- if(m.has("rate")){String ref=m.ref("rate",r),lf=getFormula(d,ref);if(rate==null)num(d,ref,null);else if(t.optBoolean("rateManual")||lf.isEmpty()||!m.has("kind"))num(d,ref,rate);else formula(d,ref,lf,rate);}
-
- Double value=null;boolean fixed=false;
- if("Ustalony".equalsIgnoreCase(share)){value=manual;fixed=true;}
- else if(t.has("importedPremia")&&t.isNull("importedPremia"))fixed=true;
- else if(t.has("importedPremia")&&number(t,"importedPremia")!=null&&(rate==null||factor==null||Math.abs(number(t,"importedPremia")-rate*factor)>0.005)){value=number(t,"importedPremia");fixed=true;}
- else if(rate!=null&&factor!=null)value=rate*factor;
- if(m.has("premia")){String ref=m.ref("premia",r),f=getFormula(d,ref);if(value==null)text(d,ref,string(t,"premiaText"));else if(fixed||f.isEmpty()||!m.has("rate"))num(d,ref,value);else formula(d,ref,f,value);}
+ if(m.has("rate")&&t.optBoolean("rateManual",false)&&rate!=null)putNum(d,m,"rate",r,rate);
  }
 
  dimension(d);z.put(path,xml(d));stripChain(z);}
