@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
  @JavascriptInterface public void setPhotoSize(int n){if(backups.extended())photos.setSize(n);}
 
  @JavascriptInterface public String getTaskLayout(){return getPreferences(MODE_PRIVATE).getString("taskLayout","current");}
- @JavascriptInterface public void setTaskLayout(String value){if(java.util.Arrays.asList("current","1","2","4").contains(value))getPreferences(MODE_PRIVATE).edit().putString("taskLayout",value).apply();}
+ @JavascriptInterface public void setTaskLayout(String value){if(java.util.Arrays.asList("current","1","2","4","5").contains(value))getPreferences(MODE_PRIVATE).edit().putString("taskLayout",value).apply();}
 
  @JavascriptInterface public String getTheme(){return getPreferences(MODE_PRIVATE).getString("theme","system");}
  @JavascriptInterface public void setTheme(String theme){if(java.util.Arrays.asList("light","dark","system").contains(theme))getPreferences(MODE_PRIVATE).edit().putString("theme",theme).apply();}
